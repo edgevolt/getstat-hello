@@ -7,11 +7,20 @@ on:
 
 permissions:
   id-token: write
+  contents: read
+
+concurrency:
+  group: deploy
 
 jobs:
-  whoami:
+  deploy:
     runs-on: ubuntu-latest
     steps:
+      - name: Get the code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
       - name: Sign in to AWS
         uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739 # v6.3.3
         with:
@@ -19,5 +28,14 @@ jobs:
           aws-region: us-west-2
           mask-aws-account-id: true
 
-      - name: Who am I?
-        run: aws sts get-caller-identity
+      - name: Package and upload
+        run: |
+          zip function.zip app.py
+          aws lambda update-function-code --function-name getstat-hello --zip-file fileb://function.zip > /dev/null
+          aws lambda wait function-updated --function-name getstat-hello
+
+      - name: Check it works
+        run: |
+          aws lambda invoke --function-name getstat-hello out.json
+          cat out.json
+          grep -q "Hello from getstat" out.json
